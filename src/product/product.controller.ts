@@ -30,9 +30,39 @@ export class ProductController {
     }
   }
 
+
+  @Get('with-rpc')
+  async getAllProductWithRPC(){
+    try{
+      return await this.productService.getAllProductsWithRPC();
+    }catch (error){
+      throw new HttpException(error, HttpStatus.BAD_REQUEST);
+    }
+  }
+
+
+  @Get('by-id-with-rpc/:id')
+  async getProductbyIdWithRPC(@Param('id') id: string): Promise<Product> {
+    try{
+      return await this.productService.getProductByIdWithRPC(id);
+    }catch (e) {
+      throw new HttpException(e, HttpStatus.NOT_FOUND);
+    }
+  }
+
+
+  @Get('get-by-id/:id')
+  async getProductById(@Param('id') id: string): Promise<Product> {
+    try {
+      console.log(id);
+      return await this.productService.getProductById(id);
+    } catch (error) {
+      throw new HttpException(`Error fetching product with id ${id}`, HttpStatus.NOT_FOUND);
+    }
+  }
 //get by id with query parameter
   @Get('get-product-pagination')
-  getProductById(@Query() res: any): Product[] {
+  getProductPagination(@Query() res: any): Product[] {
     try {
       console.log(res);
       //parse res.page to number
@@ -45,15 +75,6 @@ export class ProductController {
     }
   }
 
-  @Get('get-by-id/:id')
-  getProductByIdTest(@Param('id') id: string): Product {
-    try {
-      console.log(id);
-      return this.productService.getProductById(id);
-    } catch (error) {
-      throw new HttpException(`Error fetching product with id ${id}`, HttpStatus.NOT_FOUND);
-    }
-  }
 
   @Post()
   addProduct(@Body() createProductDto: CreateProductDto) {
@@ -65,23 +86,22 @@ export class ProductController {
   }
 
   @Put(':id')
-  updateProduct(
+  async updateProduct(
     @Param('id') id: string,
     @Body() updateProductDto: UpdateProductDto,
-  ): Product {
+  ): Promise<Product[]> {
     try {
-      return this.productService.updateProduct(id, updateProductDto);
+      return await this.productService.updateProduct(id, updateProductDto);
     } catch (error) {
-      throw new HttpException(`Error updating product with id ${id}`, HttpStatus.BAD_REQUEST);
+      throw new HttpException(error, HttpStatus.BAD_REQUEST);
     }
   }
 
 
-
   @Delete(':id')
-  deleteProduct(@Param('id') id: string): Product[] {
+  async deleteProduct(@Param('id') id: string): Promise<Product[]> {
     try {
-      return this.productService.deleteProduct(id);
+      return await this.productService.deleteProduct(id);
     } catch (error) {
       throw new HttpException(`Error deleting product with id ${id}`, HttpStatus.BAD_REQUEST);
     }

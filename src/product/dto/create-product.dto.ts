@@ -1,10 +1,6 @@
 import { IsNotEmpty, IsNumber, IsString, Min } from 'class-validator';
 
 export class CreateProductDto {
-  @IsString()
-  @IsNotEmpty()
-  id: string;
-
 
   @IsString()
   @IsNotEmpty()

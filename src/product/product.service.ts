@@ -1,10 +1,15 @@
-import { Injectable } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import {Product} from './entities/product.entity';
+import { SupabaseService } from '../supabase/supabase.service';
+import {v4 as uuidv4} from 'uuid';
 
 @Injectable()
 export class ProductService {
+  constructor(private supabaseService: SupabaseService) {
+  }
+
 
   productList: Product[] = [
     {
@@ -30,9 +35,58 @@ export class ProductService {
     },
   ]
 
-  getAllProducts(): Product[]{
-    return this.productList;
+  async getAllProducts(): Promise<Product[]> {
+    const {data: dataProducts, error:errorProducts} =
+      await this.supabaseService.getSupabase()
+        .from('product')
+        .select('*');
+    if (errorProducts) {
+      throw new HttpException(errorProducts.message, HttpStatus.BAD_REQUEST);
+    }
+    if (!dataProducts) {
+      throw new HttpException('No products found', HttpStatus.NOT_FOUND);
+    }
+
+    console.log('Products fetched from Supabase:', dataProducts);
+
+    return dataProducts as Product[];
   }
+
+  async getAllProductsWithRPC(): Promise<Product[]>{
+    const{data: dataProducts, error: errorProducts} =
+    await this.supabaseService.getSupabase()
+      .rpc('get_all_products_json')
+
+    if (errorProducts){
+      throw new HttpException(errorProducts.message, HttpStatus.BAD_REQUEST);
+    }
+
+    if (!dataProducts && dataProducts.length > 0) {
+      throw new HttpException('No products found', HttpStatus.NOT_FOUND);
+    }
+
+    return dataProducts;
+  }
+
+
+  async getProductByIdWithRPC(id: string): Promise<Product>{
+    const{data: product, error:productError} =
+    await this.supabaseService.getSupabase()
+      .rpc('get_product_by_id_json',{
+        'p_id': id
+      })
+
+    if (productError) {
+      throw new HttpException(productError.message, HttpStatus.BAD_REQUEST);
+    }
+
+    if (!product) {
+      throw new HttpException('Not Found', HttpStatus.NOT_FOUND);
+    }
+
+    return product as Product;
+  }
+
 
   //paginate
   getAllProductsWithPagination(page: number, limit: number): Product[] {
@@ -41,49 +95,105 @@ export class ProductService {
     return this.productList.slice(start, end);
   }
 
-  getProductById(id: string): Product {
-    const product = this.productList.find(
-      product => product.id === id);
-    if (!product) {
-      throw new Error(`Product with id ${id} not found`);
+  async getProductById(id: string): Promise<Product> {
+    const {data:product, error: productError} =
+    await this.supabaseService.getSupabase()
+      .from('product')
+      .select('*')
+      .eq('id', id)
+      .single();
+    if (productError) {
+      throw new HttpException(productError.message, HttpStatus.BAD_REQUEST);
     }
-    return product;
+    if (!product) {
+      throw new HttpException('Not Found', HttpStatus.NOT_FOUND);
+    }
+    return product
   }
 
-  addProduct(createProductDto: CreateProductDto) : Product[] {
+ async addProduct(createProductDto: CreateProductDto) : Promise<Product[]> {
 
     let newProduct:Product = {
-      id: createProductDto.id,
+      id: uuidv4(),
       name: createProductDto.name,
       description: createProductDto.description,
       price: createProductDto.price,
       image: createProductDto.image,
     }
-    this.productList.push(newProduct);
-    return this.getAllProducts()
+    console.log(newProduct);
+    const { data:addProduct, error: addProductError} =
+    await this.supabaseService.getSupabase()
+      .from('product')
+      .insert(newProduct)
+      .select()
+
+
+    if (addProductError) {
+      throw new HttpException(addProductError.message, HttpStatus.BAD_REQUEST);
+      }
+    if (!addProduct) {
+      throw new HttpException('No product added', HttpStatus.NOT_FOUND);
+      }
+    console.log('Product added to Supabase:', addProduct);
+
+    return  this.getAllProducts() ;
 
   }
 
-  updateProduct(id: string, updateProductDto: UpdateProductDto): Product {
-    const productIndex = this.productList.findIndex(product => product.id === id);
-    if (productIndex === -1) {
-      throw new Error(`Product with id ${id} not found`);
-    }
-    const updatedProduct = { ...this.productList[productIndex], ...updateProductDto };
-    this.productList[productIndex] = updatedProduct;
-    return updatedProduct;
-  }
 
 
-  deleteProduct(id: string): Product[] {
-    const productIndex = this.productList.findIndex(product => product.id === id);
-    if (productIndex === -1) {
-      throw new Error(`Product with id ${id} not found`);
+
+ async updateProduct(id: string, updateProductDto: UpdateProductDto): Promise<Product[]> {
+    // let oldProduct = await this.getProductById(id)
+    // if (!oldProduct) {
+    //   throw new HttpException('Product not found', HttpStatus.NOT_FOUND);
+    // }
+    // let newProduct: Product = {
+    //   id: oldProduct.id,
+    //   name: updateProductDto.name || oldProduct.name,
+    //   description: updateProductDto.description || oldProduct.description,
+    //   price: updateProductDto.price || oldProduct.price,
+    //   image: updateProductDto.image || oldProduct.image,
+    // }
+
+    const {data:updateProduct, error: updateProductError}=
+    await this.supabaseService.getSupabase()
+      .from('product')
+      .update(updateProductDto)
+      .eq('id', id)
+      .select()
+      .single()
+
+   console.log(updateProductError)
+    if (updateProductError) {
+      throw new HttpException(updateProductError.message, HttpStatus.BAD_REQUEST);
     }
-    this.productList.splice(productIndex, 1);
+    if (!updateProduct) {
+      throw new HttpException('No product updated', HttpStatus.NOT_FOUND);
+    }
     return this.getAllProducts();
   }
 
+
+  async deleteProduct(id: string): Promise<Product[]> {
+
+    const product = await this.getProductById(id);
+    if (!product) {
+      throw new HttpException('Product not found', HttpStatus.NOT_FOUND);
+    }
+    const {error: deleteProductError} =
+    await this.supabaseService.getSupabase()
+      .from('product')
+      .delete()
+      .eq('id', id)
+    if (deleteProductError) {
+      throw new HttpException(deleteProductError.message, HttpStatus.BAD_REQUEST);
+    }
+    return this.getAllProducts();
+  }
+
+
+  //firebase admin to verify token
 
 
 }
